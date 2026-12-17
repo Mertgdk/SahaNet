@@ -1,0 +1,31 @@
+#!/bin/sh
+# Switch'in saha ağı arayüzünü kapatır/açar. Kullanım: portctl down|up|status
+. /usr/local/lib/sahanet/ortak.sh
+
+[ -f "$DURUM_DIZINI/switch.env" ] || hata "bu konteyner switch değil (switch.env yok)"
+. "$DURUM_DIZINI/switch.env"
+
+durum_goster() {
+  if [ $(( $(cat "/sys/class/net/$FIELD_IF/flags") & 1 )) -eq 1 ]; then admin=up; else admin=down; fi
+  echo "saha ağı arayüzü $FIELD_IF ($(arayuz_ip "$FIELD_IF")): admin=$admin oper=$(cat "/sys/class/net/$FIELD_IF/operstate")"
+}
+
+case "${1:-}" in
+  down)
+    ip link set dev "$FIELD_IF" down
+    echo "port kapatıldı (yöntem: ip link set down)"
+    durum_goster
+    ;;
+  up)
+    ip link set dev "$FIELD_IF" up
+    echo "port açıldı (yöntem: ip link set up)"
+    durum_goster
+    ;;
+  status)
+    durum_goster
+    ;;
+  *)
+    echo "Kullanım: portctl down|up|status" >&2
+    exit 2
+    ;;
+esac

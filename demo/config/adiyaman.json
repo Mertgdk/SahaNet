@@ -1,0 +1,29 @@
+{
+  "Agent": {
+    "SiteId": "adiyaman",
+    "LinkType": "Fiber",
+    "IntervalSeconds": 5,
+    "Server": {
+      "Url": "https://172.30.0.10:8443",
+      "ClientCertificate": "/certs/adiyaman.pfx",
+      "ClientCertificatePassword": "",
+      "CaCertificate": "/certs/ca.crt",
+      "TimeoutSeconds": 8,
+      "BatchSize": 100,
+      "MaxBackoffSeconds": 15
+    },
+    "Ping": { "Count": 4, "IntervalMs": 200, "TimeoutMs": 1500 },
+    "LanGateway": "10.2.0.1",
+    "WanTargets": ["172.30.0.10", "172.30.0.53"],
+    "DnsNames": ["merkez.sahanet.lab"],
+    "Devices": [
+      { "Id": "router", "Name": "Saha Router", "Kind": "Router", "Ip": "10.2.0.1", "SnmpCommunity": "sahanet-ro" },
+      { "Id": "switch", "Name": "Ana Switch", "Kind": "Switch", "Ip": "10.2.0.2", "SnmpCommunity": "sahanet-ro" },
+      { "Id": "plc", "Name": "Üretim Hattı PLC", "Kind": "Plc", "Ip": "10.2.1.11", "Parent": "switch", "TcpPorts": [502], "SnmpCommunity": "sahanet-ro" },
+      { "Id": "kamera", "Name": "Güvenlik Kamerası", "Kind": "Camera", "Ip": "10.2.1.12", "Parent": "switch", "TcpPorts": [554], "SnmpCommunity": "sahanet-ro" }
+    ],
+    "Discovery": { "Enabled": true, "IntervalSeconds": 60, "Cidrs": ["10.2.0.0/24", "10.2.1.0/24"], "IgnoreIps": ["10.2.0.254", "10.2.1.254"] },
+    "Traceroute": { "Enabled": true, "Target": "172.30.0.10", "IntervalSeconds": 300, "MaxHops": 12 },
+    "Buffer": { "Path": "/data/buffer.db", "MaxRows": 100000 }
+  }
+}

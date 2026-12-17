@@ -1,0 +1,53 @@
+#!/bin/sh
+# Cihazdaki TCP dinleyicilerini (socat) yönetir. Kullanım: svcctl stop|start <port> | svcctl status
+. /usr/local/lib/sahanet/ortak.sh
+
+pid_dosyasi() {
+  echo "$DURUM_DIZINI/socat-$1.pid"
+}
+
+dinliyor() {
+  ss -ltn "sport = :$1" | grep -q LISTEN
+}
+
+port_gerekli() {
+  [ -n "${1:-}" ] || { echo "Kullanım: svcctl stop|start <port> | svcctl status" >&2; exit 2; }
+}
+
+case "${1:-}" in
+  start)
+    port_gerekli "${2:-}"
+    if dinliyor "$2"; then
+      echo "port $2 zaten dinleniyor"
+      exit 0
+    fi
+    mkdir -p "$DURUM_DIZINI"
+    # Alt kabukta arka plana atılır; sahibi kalmayan süreci PID 1 (init) temizler
+    ( socat "TCP-LISTEN:$2,fork,reuseaddr" "SYSTEM:echo sahanet-demo-$2" </dev/null >/dev/null 2>&1 &
+      echo $! > "$(pid_dosyasi "$2")" )
+    sleep 0.3
+    dinliyor "$2" || hata "port $2 dinleyicisi başlatılamadı"
+    echo "port $2 dinleyicisi başlatıldı (yöntem: socat)"
+    ;;
+  stop)
+    port_gerekli "${2:-}"
+    if [ -f "$(pid_dosyasi "$2")" ]; then
+      kill "$(cat "$(pid_dosyasi "$2")")" 2>/dev/null || true
+      rm -f "$(pid_dosyasi "$2")"
+    fi
+    sleep 0.3
+    if dinliyor "$2"; then
+      hata "port $2 hâlâ dinleniyor"
+    fi
+    echo "port $2 dinleyicisi durduruldu (konteyner çalışmaya devam ediyor)"
+    ;;
+  status)
+    for port in $(echo "${TCP_PORTS:-}" | tr ',' ' '); do
+      if dinliyor "$port"; then echo "port $port: dinliyor"; else echo "port $port: kapalı"; fi
+    done
+    ;;
+  *)
+    echo "Kullanım: svcctl stop|start <port> | svcctl status" >&2
+    exit 2
+    ;;
+esac

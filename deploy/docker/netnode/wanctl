@@ -1,0 +1,67 @@
+#!/bin/sh
+# Router WAN hattını bozar veya onarır. Kullanım: wanctl normal|degrade|cut|status
+#   normal  : hat profilinin taban değerine döner, kayıp/kesme kurallarını kaldırır
+#   degrade : %40 kayıp (netem varsa ayrıca 900ms +-300ms gecikme)
+#   cut     : WAN'ı iki yönde keser (her zaman iptables DROP)
+. /usr/local/lib/sahanet/ortak.sh
+
+[ -f "$DURUM_DIZINI/wan.env" ] || hata "bu konteyner router değil (wan.env yok)"
+. "$DURUM_DIZINI/wan.env"
+
+TABAN=$(profil_gecikme "$LINK_PROFILE")
+
+# Taban gecikme profilini uygular; ne yaptığını GECIKME_NOTU'na yazar
+taban_uygula() {
+  if [ "$NETEM" = 1 ] && [ -n "$TABAN" ]; then
+    tc qdisc replace dev "$WAN_IF" root netem delay $TABAN || hata "tc ile taban gecikme uygulanamadı"
+    GECIKME_NOTU="netem taban profil $LINK_PROFILE ($TABAN)"
+  else
+    tc qdisc del dev "$WAN_IF" root 2>/dev/null || true
+    if [ -n "$TABAN" ]; then
+      GECIKME_NOTU="UYARI: netem yok, $LINK_PROFILE profilinin gecikmesi ($TABAN) uygulanamadı"
+    else
+      GECIKME_NOTU="taban gecikme yok"
+    fi
+  fi
+}
+
+durum_yaz() {
+  echo "$1" > "$DURUM_DIZINI/wan.durum"
+}
+
+case "${1:-}" in
+  normal)
+    iptables -F SAHANET_WAN
+    taban_uygula
+    durum_yaz normal
+    echo "WAN normal: iptables kayıp/kesme kuralları kaldırıldı; gecikme: $GECIKME_NOTU"
+    ;;
+  degrade)
+    iptables -F SAHANET_WAN
+    if [ "$NETEM" = 1 ]; then
+      tc qdisc replace dev "$WAN_IF" root netem delay 900ms 300ms loss 40% || hata "tc ile bozuk hat uygulanamadı"
+      echo "WAN bozuk: yöntem netem (900ms +-300ms gecikme, %40 kayıp)"
+    else
+      taban_uygula
+      iptables -A SAHANET_WAN -o "$WAN_IF" -m statistic --mode random --probability 0.40 -j DROP
+      echo "WAN bozuk: yöntem iptables (statistic, giden pakette %40 kayıp)"
+      echo "UYARI: bu çekirdekte netem yok; 900ms +-300ms gecikme/jitter uygulanamadı"
+    fi
+    durum_yaz bozuk
+    ;;
+  cut)
+    iptables -F SAHANET_WAN
+    iptables -A SAHANET_WAN -j DROP
+    taban_uygula
+    durum_yaz kesik
+    echo "WAN kesildi: yöntem iptables DROP (INPUT/OUTPUT/FORWARD, iki yön)"
+    ;;
+  status)
+    if [ "$NETEM" = 1 ]; then yontem="netem"; else yontem="iptables (netem yok)"; fi
+    echo "WAN $WAN_IF ($(arayuz_ip "$WAN_IF")) | durum: $(cat "$DURUM_DIZINI/wan.durum") | profil: ${LINK_PROFILE:-yok} | yöntem: $yontem"
+    ;;
+  *)
+    echo "Kullanım: wanctl normal|degrade|cut|status" >&2
+    exit 2
+    ;;
+esac

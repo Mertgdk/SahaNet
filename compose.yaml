@@ -1,0 +1,401 @@
+# SahaNet demo ağ laboratuvarı (docs/TASARIM.md bölüm 12)
+# Her saha ayrı Docker ağlarında durur; trafik gerçekten router ve switch konteynerlerinden geçer.
+name: sahanet
+
+x-snmp: &snmp
+  SNMP_COMMUNITY: sahanet-ro
+
+x-netnode: &netnode
+  image: sahanet/netnode:dev
+  build: ./deploy/docker/netnode
+  init: true
+  cap_add: [NET_ADMIN]
+  restart: unless-stopped
+
+x-router: &router
+  <<: *netnode
+  sysctls:
+    net.ipv4.ip_forward: "1"
+
+x-ajan: &ajan
+  image: sahanet/agent:dev
+  build:
+    context: .
+    dockerfile: deploy/docker/agent.Dockerfile
+  cap_add: [NET_ADMIN]
+  restart: unless-stopped
+  depends_on:
+    certgen:
+      condition: service_completed_successfully
+
+services:
+  # ---------------------------------------------------------------- merkez
+  dns:
+    image: sahanet/dns:dev
+    build: ./deploy/docker/dns
+    restart: unless-stopped
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.53
+
+  postgres:
+    image: postgres:17.8-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sahanet
+      POSTGRES_USER: sahanet
+      POSTGRES_PASSWORD: sahanet
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sahanet -d sahanet"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - db
+
+  mailpit:
+    image: axllent/mailpit:v1.29
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.25
+
+  certgen:
+    image: sahanet/certgen:dev
+    build:
+      context: .
+      dockerfile: deploy/docker/certgen.Dockerfile
+    command:
+      - init
+      - --out
+      - /certs
+      - --sites
+      - batman,adiyaman,karadeniz,ankara-ofis
+      - --server-dns
+      - merkez.sahanet.lab,localhost,server
+      - --server-ip
+      - 172.30.0.10,127.0.0.1
+    volumes:
+      - ./demo/certs:/certs
+    network_mode: none
+    restart: "no"
+
+  server:
+    image: sahanet/server:dev
+    build:
+      context: .
+      dockerfile: deploy/docker/server.Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+      ConnectionStrings__SahaNet: "Host=postgres;Database=sahanet;Username=sahanet;Password=sahanet"
+    ports:
+      - "8088:8080"
+      - "8443:8443"
+    volumes:
+      - ./demo/certs:/certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      certgen:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.10
+      db:
+
+  # ---------------------------------------------------------------- batman (N=1, Cellular)
+  batman-router:
+    <<: *router
+    hostname: batman-router
+    environment:
+      <<: *snmp
+      ROLE: router
+      LINK_PROFILE: cellular
+      WAN_PREFIX: "172.30.0."
+      SNMP_NAME: batman-router
+      SNMP_LOCATION: Batman Kuyu Sahası
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.101
+      batman-lan:
+        ipv4_address: 10.1.0.1
+
+  batman-switch:
+    <<: *router
+    hostname: batman-switch
+    environment:
+      <<: *snmp
+      ROLE: switch
+      FIELD_PREFIX: "10.1.1."
+      SNMP_NAME: batman-switch
+      SNMP_LOCATION: Batman Kuyu Sahası
+    networks:
+      batman-lan:
+        ipv4_address: 10.1.0.2
+      batman-saha:
+        ipv4_address: 10.1.1.1
+
+  batman-plc:
+    <<: *netnode
+    hostname: batman-plc
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.1.0.0/24 via 10.1.1.1"
+      TCP_PORTS: "502"
+      SNMP_NAME: batman-plc
+      SNMP_LOCATION: Batman Kuyu Sahası
+    networks:
+      batman-saha:
+        ipv4_address: 10.1.1.11
+
+  batman-kamera:
+    <<: *netnode
+    hostname: batman-kamera
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.1.0.0/24 via 10.1.1.1"
+      TCP_PORTS: "554"
+      SNMP_NAME: batman-kamera
+      SNMP_LOCATION: Batman Kuyu Sahası
+    networks:
+      batman-saha:
+        ipv4_address: 10.1.1.12
+
+  batman-ajan:
+    <<: *ajan
+    hostname: batman-ajan
+    environment:
+      SAHANET_AGENT_CONFIG: /config/agent.json
+      NET_DEFAULT_GW: 10.1.0.1
+      NET_ROUTES: "10.1.1.0/24 via 10.1.0.2"
+      NET_DNS: 172.30.0.53
+    volumes:
+      - ./demo/config/batman.json:/config/agent.json:ro
+      - ./demo/certs:/certs:ro
+      - batman-ajan-veri:/data
+    networks:
+      batman-lan:
+        ipv4_address: 10.1.0.10
+
+  # ---------------------------------------------------------------- adiyaman (N=2, Fiber)
+  adiyaman-router:
+    <<: *router
+    hostname: adiyaman-router
+    environment:
+      <<: *snmp
+      ROLE: router
+      LINK_PROFILE: fiber
+      WAN_PREFIX: "172.30.0."
+      SNMP_NAME: adiyaman-router
+      SNMP_LOCATION: Adıyaman Üretim Sahası
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.102
+      adiyaman-lan:
+        ipv4_address: 10.2.0.1
+
+  adiyaman-switch:
+    <<: *router
+    hostname: adiyaman-switch
+    environment:
+      <<: *snmp
+      ROLE: switch
+      FIELD_PREFIX: "10.2.1."
+      SNMP_NAME: adiyaman-switch
+      SNMP_LOCATION: Adıyaman Üretim Sahası
+    networks:
+      adiyaman-lan:
+        ipv4_address: 10.2.0.2
+      adiyaman-saha:
+        ipv4_address: 10.2.1.1
+
+  adiyaman-plc:
+    <<: *netnode
+    hostname: adiyaman-plc
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.2.0.0/24 via 10.2.1.1"
+      TCP_PORTS: "502"
+      SNMP_NAME: adiyaman-plc
+      SNMP_LOCATION: Adıyaman Üretim Sahası
+    networks:
+      adiyaman-saha:
+        ipv4_address: 10.2.1.11
+
+  adiyaman-kamera:
+    <<: *netnode
+    hostname: adiyaman-kamera
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.2.0.0/24 via 10.2.1.1"
+      TCP_PORTS: "554"
+      SNMP_NAME: adiyaman-kamera
+      SNMP_LOCATION: Adıyaman Üretim Sahası
+    networks:
+      adiyaman-saha:
+        ipv4_address: 10.2.1.12
+
+  adiyaman-ajan:
+    <<: *ajan
+    hostname: adiyaman-ajan
+    environment:
+      SAHANET_AGENT_CONFIG: /config/agent.json
+      NET_DEFAULT_GW: 10.2.0.1
+      NET_ROUTES: "10.2.1.0/24 via 10.2.0.2"
+      NET_DNS: 172.30.0.53
+    volumes:
+      - ./demo/config/adiyaman.json:/config/agent.json:ro
+      - ./demo/certs:/certs:ro
+      - adiyaman-ajan-veri:/data
+    networks:
+      adiyaman-lan:
+        ipv4_address: 10.2.0.10
+
+  # ---------------------------------------------------------------- karadeniz (N=3, Satellite)
+  karadeniz-router:
+    <<: *router
+    hostname: karadeniz-router
+    environment:
+      <<: *snmp
+      ROLE: router
+      LINK_PROFILE: satellite
+      WAN_PREFIX: "172.30.0."
+      SNMP_NAME: karadeniz-router
+      SNMP_LOCATION: Karadeniz Doğalgaz Platformu
+    networks:
+      merkez:
+        ipv4_address: 172.30.0.103
+      karadeniz-lan:
+        ipv4_address: 10.3.0.1
+
+  karadeniz-switch:
+    <<: *router
+    hostname: karadeniz-switch
+    environment:
+      <<: *snmp
+      ROLE: switch
+      FIELD_PREFIX: "10.3.1."
+      SNMP_NAME: karadeniz-switch
+      SNMP_LOCATION: Karadeniz Doğalgaz Platformu
+    networks:
+      karadeniz-lan:
+        ipv4_address: 10.3.0.2
+      karadeniz-saha:
+        ipv4_address: 10.3.1.1
+
+  karadeniz-plc:
+    <<: *netnode
+    hostname: karadeniz-plc
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.3.0.0/24 via 10.3.1.1"
+      TCP_PORTS: "502"
+      SNMP_NAME: karadeniz-plc
+      SNMP_LOCATION: Karadeniz Doğalgaz Platformu
+    networks:
+      karadeniz-saha:
+        ipv4_address: 10.3.1.11
+
+  karadeniz-kamera:
+    <<: *netnode
+    hostname: karadeniz-kamera
+    environment:
+      <<: *snmp
+      ROLE: device
+      LAN_ROUTE: "10.3.0.0/24 via 10.3.1.1"
+      TCP_PORTS: "554"
+      SNMP_NAME: karadeniz-kamera
+      SNMP_LOCATION: Karadeniz Doğalgaz Platformu
+    networks:
+      karadeniz-saha:
+        ipv4_address: 10.3.1.12
+
+  karadeniz-ajan:
+    <<: *ajan
+    hostname: karadeniz-ajan
+    environment:
+      SAHANET_AGENT_CONFIG: /config/agent.json
+      NET_DEFAULT_GW: 10.3.0.1
+      NET_ROUTES: "10.3.1.0/24 via 10.3.0.2"
+      NET_DNS: 172.30.0.53
+    volumes:
+      - ./demo/config/karadeniz.json:/config/agent.json:ro
+      - ./demo/certs:/certs:ro
+      - karadeniz-ajan-veri:/data
+    networks:
+      karadeniz-lan:
+        ipv4_address: 10.3.0.10
+
+# Saha ağları (lan/saha): Docker 28+ "internal" ağlarda alt ağın dışına giden paketleri
+# (router üzerinden yönlendirme dahil) host tarafında düşürür (DOCKER-INTERNAL kuralı),
+# bu yüzden internal kullanılamaz. Bunun yerine inhibit_ipv4 ile köprü üzerinde host
+# ağ geçidi hiç oluşturulmaz; saha ağları yine dışarıyla (host/internet) konuşamaz,
+# tek çıkış router'dır. Ağ geçidi .254 yalnızca ayrılmış adrestir.
+x-saha-agi: &saha-agi
+  driver_opts:
+    com.docker.network.bridge.inhibit_ipv4: "true"
+
+networks:
+  merkez:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  db:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.9.0/24
+  batman-lan:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.1.0.0/24
+          gateway: 10.1.0.254
+  batman-saha:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.1.1.0/24
+          gateway: 10.1.1.254
+  adiyaman-lan:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.2.0.0/24
+          gateway: 10.2.0.254
+  adiyaman-saha:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.2.1.0/24
+          gateway: 10.2.1.254
+  karadeniz-lan:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.3.0.0/24
+          gateway: 10.3.0.254
+  karadeniz-saha:
+    <<: *saha-agi
+    ipam:
+      config:
+        - subnet: 10.3.1.0/24
+          gateway: 10.3.1.254
+
+volumes:
+  pgdata:
+  batman-ajan-veri:
+  adiyaman-ajan-veri:
+  karadeniz-ajan-veri:

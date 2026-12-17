@@ -1,6 +1,4 @@
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+using SahaNet.Server;
 
-app.MapGet("/", () => "Hello World!");
-
+var app = ServerApp.Build(args);
 app.Run();

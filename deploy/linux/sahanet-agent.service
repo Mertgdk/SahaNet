@@ -1,0 +1,26 @@
+[Unit]
+Description=SahaNet saha ajani
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+User=sahanet
+Group=sahanet
+ExecStart=/opt/sahanet-agent/SahaNet.Agent
+Environment=SAHANET_AGENT_CONFIG=/etc/sahanet/agent.json
+StateDirectory=sahanet-agent
+WorkingDirectory=/var/lib/sahanet-agent
+Restart=always
+RestartSec=5
+
+# Ham ICMP (ping, traceroute) icin gereken tek yetki
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

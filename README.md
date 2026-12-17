@@ -172,7 +172,7 @@ Bilinen sınırlar (demo kapsamı): panelde kimlik doğrulama yok, sertifika ipt
 | --- | --- | --- |
 | `tests/SahaNet.Core.Tests` | 120 | Kök neden kuralları, bastırma, eşikler, kesinti doğrulama, JSON |
 | `tests/SahaNet.Agent.Tests` | 52 | Ping istatistiği, CIDR, ARP ayrıştırma (Windows Türkçe/İngilizce dahil), SQLite tampon, yükleyici, yapılandırma |
-| `tests/SahaNet.Server.Tests` | 47 | Olay motoru, kabul ve tekrar eleme, sessizlik izleyici, bildirim, gerçek Kestrel üzerinde mTLS |
+| `tests/SahaNet.Server.Tests` | 48 | Olay motoru, kabul ve tekrar eleme, sessizlik izleyici, bildirim, gerçek Kestrel üzerinde mTLS |
 | `tests/SahaNet.E2E.Tests` | 15 | Docker demosuna karşı uçtan uca senaryolar |
 
 ```bash

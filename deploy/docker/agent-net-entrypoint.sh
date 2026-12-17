@@ -26,6 +26,9 @@ if [ -n "${NET_DNS:-}" ]; then
   for sunucu in $(echo "$NET_DNS" | tr ',' ' '); do
     echo "nameserver $sunucu" >> /etc/resolv.conf
   done
+  # Varsayılan 5 sn bekleme, ajanın 1,5 sn'lik DNS ölçümünden uzun: hat dönerken ilk kaybolan
+  # sorgu tekrar denenmeden ölçüm "DNS hatası" sayılıyordu. 1 sn ile iki deneme ölçüm süresine sığar.
+  echo "options timeout:1 attempts:2" >> /etc/resolv.conf
   echo "[ağ] DNS: $NET_DNS"
 fi
 

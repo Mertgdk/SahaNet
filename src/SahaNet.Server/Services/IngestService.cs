@@ -71,9 +71,18 @@ public sealed class IngestService(
         await db.SaveChangesAsync(ct);
 
         var freshItems = items.Where(i => i.Fresh).ToList();
+        if (freshItems.Count > 0 && await HasOpenSilenceAsync(site.Id, ct))
+        {
+            // Hat dönerken kesintinin son saniyelerinde ölçülüp hemen gönderilen ölçümler hâlâ kesintiyi anlatır.
+            // Sessizlik, sahanın gerçekten düzeldiği ilk ölçümle kapanır; ondan öncekiler kesintinin parçası sayılır
+            // ve canlı olay motoruna girmez (yoksa kapanmak üzere olan bir "WAN kopuk" olayı açılırdı).
+            var recovered = freshItems.FindIndex(i => !i.Diagnosis.Findings.Any(f => OutageCodes.Contains(f.Code)));
+            freshItems = recovered < 0 ? [] : freshItems[recovered..];
+            if (freshItems.Count > 0)
+                await ResolveSilenceAsync(site, freshItems[0].Snapshot, previousBootId, ct);
+        }
         if (freshItems.Count > 0)
         {
-            await ResolveSilenceAsync(site, freshItems[0].Snapshot, previousBootId, ct);
             foreach (var item in freshItems)
                 await engine.ProcessAsync(site, item.Diagnosis, ct);
             foreach (var item in freshItems.Where(i => i.Snapshot.Discovery is not null))
@@ -142,6 +151,12 @@ public sealed class IngestService(
     }
 
     // Açık SiteSilent olayı varken taze ölçüm gelirse boşluk doğrulanır ve olay kapanır
+    private static readonly HashSet<FindingCode> OutageCodes =
+        [FindingCode.WanDown, FindingCode.LanGatewayDown, FindingCode.CenterServiceDown];
+
+    private Task<bool> HasOpenSilenceAsync(string siteId, CancellationToken ct) =>
+        db.Incidents.AnyAsync(i => i.SiteId == siteId && i.ResolvedAt == null && i.Code == FindingCode.SiteSilent, ct);
+
     private async Task ResolveSilenceAsync(SiteEntity site, Snapshot firstFresh, Guid? previousBootId, CancellationToken ct)
     {
         var silent = await db.Incidents.FirstOrDefaultAsync(

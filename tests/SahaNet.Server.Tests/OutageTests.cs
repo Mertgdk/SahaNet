@@ -92,6 +92,29 @@ public class SilenceMonitorTests
 
 public class OutageResolutionTests
 {
+    // Hat dönerken kesintinin son saniyelerindeki taze WanDown ölçümleri ayrı bir "WAN kopuk" olayı açmamalı
+    [Fact]
+    public async Task Donus_anindaki_taze_kesinti_olcumleri_yeni_olay_acmaz()
+    {
+        using var h = new Harness(o => o.Incidents.FreshnessSeconds = 30);
+        var t0 = h.Time.GetUtcNow();
+        await h.IngestAsync("batman", Snap("batman", 1, t0));
+        h.Time.Advance(TimeSpan.FromSeconds(30));
+        await h.Silence.CheckOnceAsync();
+        h.DrainAlerts();
+
+        h.Time.Advance(TimeSpan.FromSeconds(30)); // t0+60
+        var gap = Enumerable.Range(2, 9).Select(i => Snap("batman", i, t0.AddSeconds((i - 1) * 5), Condition.WanDown));
+        var lastCut = new[] { Snap("batman", 11, t0.AddSeconds(52), Condition.WanDown), Snap("batman", 12, t0.AddSeconds(56), Condition.WanDown) };
+        var recovered = Snap("batman", 13, t0.AddSeconds(60));
+        await h.IngestAsync("batman", gap.Concat(lastCut).Append(recovered).ToArray());
+
+        var incident = Assert.Single(await h.IncidentsAsync());
+        Assert.Equal(FindingCode.SiteSilent, incident.Code);
+        Assert.Equal("WanOutage", incident.ConfirmedCause);
+        Assert.Equal(AlertKind.Confirmed, Assert.Single(h.DrainAlerts()).Kind);
+    }
+
     // Normal akış: ajan her 5 sn'de ölçer, sessizlik açılır, hat dönünce biriken ölçümler + taze ölçüm gelir
     [Fact]
     public async Task Hat_kesintisi_biriken_olcumlerle_WanOutage_olarak_dogrulanir()

@@ -65,14 +65,16 @@ public sealed class PingProbe(IPingTransport transport, TimeProvider time)
 {
     public async Task<PingResult> RunAsync(string target, PingSettings settings, CancellationToken ct)
     {
-        var rtts = new List<double?>(settings.Count);
-        for (var i = 0; i < settings.Count; i++)
+        // Paketler IntervalMs arayla gönderilir ama birbirinin yanıtını beklemez: hedef ölüyken süre
+        // Count x TimeoutMs (4 x 1,5 = 6 sn) yerine (Count-1) x IntervalMs + TimeoutMs (~2 sn) olur ve ölçüm döngüsüne sığar.
+        var attempts = Enumerable.Range(0, settings.Count).Select(async i =>
         {
             if (i > 0 && settings.IntervalMs > 0)
-                await Task.Delay(TimeSpan.FromMilliseconds(settings.IntervalMs), time, ct);
+                await Task.Delay(TimeSpan.FromMilliseconds(settings.IntervalMs * i), time, ct);
             var a = await transport.SendAsync(target, settings.TimeoutMs, null, ct);
-            rtts.Add(a.Success ? a.RttMs : null);
-        }
+            return a.Success ? a.RttMs : null;
+        });
+        var rtts = await Task.WhenAll(attempts);
         return PingStats.Compute(target, rtts);
     }
 }

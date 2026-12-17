@@ -127,7 +127,7 @@ SNMPv3, panelde kimlik doğrulama (kurumsal dizin ile), sertifika iptali (CRL) v
 Kök neden kuralları saf fonksiyon: girdi bir ölçüm, çıktı bir teşhis. Docker'a, veritabanına ya da saate bağlı olmadan hızlı test edilir (120 test). Ajan ve sunucu aynı sözleşmeleri paylaşır.
 
 **23. Test stratejin nedir? mTLS'i gerçekten test ettin mi?**
-Üç birim test katmanı (Core 120, Agent 52, Server 47) ve Docker demosuna karşı 15 E2E. Sunucu testlerinde mTLS gerçek Kestrel üzerinde denenir: geçerli sertifika, sertifikasız, yabancı CA, yanlış CN, panel ucunun ajan portunda kapalı olması. E2E testleri senaryo betiğini çalıştırıp API'den beklenen teşhisi ve Mailpit'ten tek e-posta olduğunu doğrular.
+Üç birim test katmanı (Core 120, Agent 52, Server 48) ve Docker demosuna karşı 15 E2E. Sunucu testlerinde mTLS gerçek Kestrel üzerinde denenir: geçerli sertifika, sertifikasız, yabancı CA, yanlış CN, panel ucunun ajan portunda kapalı olması. E2E testleri senaryo betiğini çalıştırıp API'den beklenen teşhisi ve Mailpit'ten tek e-posta olduğunu doğrular.
 
 **24. Sertifika sızarsa ne olur?**
 O sahanın sertifikasıyla yalnız o sahanın adına veri gönderilebilir, başka sahanın değil (CN kontrolü). Ama projede iptal listesi (CRL/OCSP) yok; kalan çözüm sertifikayı yenileyip CA'yı değiştirmek. Bunu açık bir eksik olarak söylüyorum.

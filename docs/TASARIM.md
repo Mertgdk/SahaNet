@@ -384,3 +384,87 @@ Demo zamanlaması: ajan 5 sn'de bir ölçer, sunucu 20 sn sessizlikte olay açar
 - ARP yalnız aynı L2 ağını görür; L3 arkasındaki cihazların MAC adresi switch'in SNMP ARP tablosundan okunur.
 - Demo SNMP v2c kullanır; SNMPv3 eklenmedi.
 - Windows'ta DNS istemci önbelleği kısa DNS kesintilerini gizleyebilir.
+
+## 16. Yapılandırma şemaları
+
+**Ajan** (`SAHANET_AGENT_CONFIG` ortam değişkenindeki JSON dosyası; yoksa çalışma klasöründeki `sahanet-agent.json`; ortam değişkenleri `SAHANET_` önekiyle ezer, ör. `SAHANET_Agent__SiteId`):
+
+```json
+{
+  "Agent": {
+    "SiteId": "batman",
+    "LinkType": "Cellular",
+    "IntervalSeconds": 5,
+    "Server": {
+      "Url": "https://172.30.0.10:8443",
+      "ClientCertificate": "/certs/batman.pfx",
+      "ClientCertificatePassword": "",
+      "CaCertificate": "/certs/ca.crt",
+      "TimeoutSeconds": 8,
+      "BatchSize": 100,
+      "MaxBackoffSeconds": 15
+    },
+    "Ping": { "Count": 4, "IntervalMs": 200, "TimeoutMs": 1500 },
+    "LanGateway": "10.1.0.1",
+    "WanTargets": ["172.30.0.10", "172.30.0.53"],
+    "DnsNames": ["merkez.sahanet.lab"],
+    "Devices": [
+      { "Id": "router", "Name": "Saha Router", "Kind": "Router", "Ip": "10.1.0.1", "SnmpCommunity": "sahanet-ro" },
+      { "Id": "switch", "Name": "Ana Switch", "Kind": "Switch", "Ip": "10.1.0.2", "SnmpCommunity": "sahanet-ro" },
+      { "Id": "plc", "Name": "Kuyu Başı PLC", "Kind": "Plc", "Ip": "10.1.1.11", "Parent": "switch", "TcpPorts": [502], "SnmpCommunity": "sahanet-ro" },
+      { "Id": "kamera", "Name": "Güvenlik Kamerası", "Kind": "Camera", "Ip": "10.1.1.12", "Parent": "switch", "TcpPorts": [554], "SnmpCommunity": "sahanet-ro" }
+    ],
+    "Discovery": { "Enabled": true, "IntervalSeconds": 60, "Cidrs": ["10.1.0.0/24", "10.1.1.0/24"], "IgnoreIps": ["10.1.0.254", "10.1.1.254"] },
+    "Traceroute": { "Enabled": true, "Target": "172.30.0.10", "IntervalSeconds": 300, "MaxHops": 12 },
+    "Buffer": { "Path": "/data/buffer.db", "MaxRows": 100000 }
+  }
+}
+```
+
+- `LanGateway: "auto"` işletim sisteminin varsayılan ağ geçidini kullanır (Windows ofis ajanı için).
+- `SnmpCommunity` boşsa cihaz SNMP ile sorgulanmaz; `TcpPorts` boşsa port kontrolü yapılmaz.
+- Traceroute ayrıca WAN durumu `Ok`'tan `WanDegraded`/`WanDown`'a geçtiğinde hemen bir kez çalışır.
+
+**Sunucu** (`appsettings.json`, demo için `appsettings.Demo.json`, `ASPNETCORE_ENVIRONMENT=Demo`):
+
+```json
+{
+  "ConnectionStrings": { "SahaNet": "Host=postgres;Database=sahanet;Username=sahanet;Password=sahanet" },
+  "SahaNet": {
+    "PanelPort": 8080,
+    "AgentPort": 8443,
+    "PublicPanelUrl": "http://localhost:8088",
+    "Tls": { "ServerCertificate": "/certs/server.pfx", "ServerCertificatePassword": "", "CaCertificate": "/certs/ca.crt" },
+    "Silence": { "ThresholdSeconds": 20, "CheckIntervalSeconds": 5 },
+    "Incidents": { "OpenAfter": 2, "ResolveAfter": 2, "FreshnessSeconds": 30 },
+    "Retention": { "Days": 7 },
+    "Sites": [
+      { "Id": "batman", "Name": "Batman Kuyu Sahası", "Lat": 37.88, "Lon": 41.13, "LinkType": "Cellular" },
+      { "Id": "adiyaman", "Name": "Adıyaman Üretim Sahası", "Lat": 37.76, "Lon": 38.28, "LinkType": "Fiber" },
+      { "Id": "karadeniz", "Name": "Karadeniz Doğalgaz Platformu", "Lat": 41.95, "Lon": 31.40, "LinkType": "Satellite" },
+      { "Id": "ankara-ofis", "Name": "Ankara Merkez Ofis (Windows ajanı)", "Lat": 39.92, "Lon": 32.85, "LinkType": "Fiber" }
+    ],
+    "Alerting": {
+      "Smtp": { "Enabled": true, "Host": "mailpit", "Port": 1025, "UseSsl": false, "From": "sahanet@sahanet.lab", "User": "", "Password": "" },
+      "Telegram": { "BotToken": "", "ChatIds": {} },
+      "Teams": {
+        "ag": ["ag-ekibi@sahanet.lab"],
+        "saha": ["saha-teknik@sahanet.lab"],
+        "sistem": ["sistem@sahanet.lab"],
+        "uygulama": ["scada@sahanet.lab"]
+      }
+    }
+  }
+}
+```
+
+Saha kaydında `EdgeIp` ve eşikler (`RttWarnMs`, `LossWarnPct`, `JitterWarnMs`) isteğe bağlıdır. Yapılandırmada olmayan ama geçerli sertifikayla bağlanan saha otomatik kaydedilir (konumsuz).
+
+**Sertifika aracı** (`SahaNet.CertGen`):
+
+```
+SahaNet.CertGen init  --out <klasör> --sites batman,adiyaman,karadeniz,ankara-ofis --server-dns merkez.sahanet.lab,localhost,server --server-ip 172.30.0.10,127.0.0.1 [--force]
+SahaNet.CertGen issue --out <klasör> --site <saha-id>
+```
+
+`init` yoksa üretir, varsa korur (`--force` uç sertifikaları yeniler; CA'yı asla ezmez): `ca.crt`, `ca.key`, `server.crt`, `server.key`, `server.pfx`, her saha için `<saha>.crt`, `<saha>.key`, `<saha>.pfx`. PFX dosyaları parolasızdır (demo). `issue` mevcut CA ile tek bir saha sertifikası üretir.

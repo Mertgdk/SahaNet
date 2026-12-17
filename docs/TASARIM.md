@@ -319,10 +319,12 @@ Her saha ayrı Docker ağlarında durur; trafik gerçekten router ve switch kont
 | --- | --- | --- |
 | `merkez` | 172.30.0.0/24 | sunucu .10, dns .53, mailpit .25, router WAN uçları .101 (batman) .102 (adiyaman) .103 (karadeniz) |
 | `db` (internal) | 172.30.9.0/24 | sunucu, postgres |
-| `<saha>-lan` (internal) | 10.N.0.0/24, Docker ağ geçidi .254 | router .1, switch .2, ajan .10 |
-| `<saha>-saha` (internal) | 10.N.1.0/24, Docker ağ geçidi .254 | switch .1, plc .11, kamera .12 |
+| `<saha>-lan` (izole) | 10.N.0.0/24 | router .1, switch .2, ajan .10 |
+| `<saha>-saha` (izole) | 10.N.1.0/24 | switch .1, plc .11, kamera .12 |
 
 N: batman=1, adiyaman=2, karadeniz=3.
+
+Saha ağları `internal: true` değildir: Docker 29, internal bir ağdan çıkan paketleri router konteyneri yönlendirse bile düşürür. Bunun yerine `com.docker.network.bridge.inhibit_ipv4: "true"` kullanılır; host bu ağlarda IP almaz, saha dışarıya yalnız kendi router'ı üzerinden çıkabilir.
 
 | Saha | Ad | Hat | Konum |
 | --- | --- | --- | --- |

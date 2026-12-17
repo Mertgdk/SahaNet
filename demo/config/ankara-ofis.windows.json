@@ -1,0 +1,24 @@
+{
+  "Agent": {
+    "SiteId": "ankara-ofis",
+    "LinkType": "Fiber",
+    "IntervalSeconds": 5,
+    "Server": {
+      "Url": "https://localhost:8443",
+      "ClientCertificate": "C:\\ProgramData\\SahaNet\\certs\\ankara-ofis.pfx",
+      "ClientCertificatePassword": "",
+      "CaCertificate": "C:\\ProgramData\\SahaNet\\certs\\ca.crt",
+      "TimeoutSeconds": 8,
+      "BatchSize": 100,
+      "MaxBackoffSeconds": 15
+    },
+    "Ping": { "Count": 4, "IntervalMs": 200, "TimeoutMs": 1500 },
+    "LanGateway": "auto",
+    "WanTargets": ["1.1.1.1", "8.8.8.8"],
+    "DnsNames": ["example.com"],
+    "Devices": [],
+    "Discovery": { "Enabled": false, "IntervalSeconds": 60, "Cidrs": [], "IgnoreIps": [] },
+    "Traceroute": { "Enabled": true, "Target": "1.1.1.1", "IntervalSeconds": 300, "MaxHops": 12 },
+    "Buffer": { "Path": "C:\\ProgramData\\SahaNet\\buffer.db", "MaxRows": 100000 }
+  }
+}

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SahaNet.Agent/SahaNet.Agent.csproj" />
+    <Project Path="src/SahaNet.Core/SahaNet.Core.csproj" />
+    <Project Path="src/SahaNet.Server/SahaNet.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SahaNet.Agent.Tests/SahaNet.Agent.Tests.csproj" />
+    <Project Path="tests/SahaNet.Core.Tests/SahaNet.Core.Tests.csproj" />
+    <Project Path="tests/SahaNet.E2E.Tests/SahaNet.E2E.Tests.csproj" />
+    <Project Path="tests/SahaNet.Server.Tests/SahaNet.Server.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/SahaNet.CertGen/SahaNet.CertGen.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: dotnet test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # E2E testleri SAHANET_E2E=1 olmadan kendiliginden atlanir
+      - name: Test
+        run: dotnet test SahaNet.slnx --nologo
+
+  panel:
+    name: panel (build + lint)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: panel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: panel/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+
+  e2e:
+    name: uctan uca (Docker laboratuvari)
+    needs: dotnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # Hat gecikmesi icin tc netem gerekir; yoksa kayip ve kesinti iptables ile yapilir
+      - name: tc netem modulu
+        run: |
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true
+          sudo modprobe sch_netem || true
+      - name: Laboratuvari baslat
+        run: docker compose up -d --build
+      - name: Sunucunun hazir olmasini bekle
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://localhost:8088/api/health; then echo; exit 0; fi
+            sleep 5
+          done
+          echo "Sunucu 7,5 dk icinde hazir olmadi" >&2
+          docker compose ps
+          exit 1
+      # certgen sertifikalari root olarak yazar; test sureci demo/certs altini okur
+      - name: Sertifika okuma izni
+        run: sudo chmod -R a+rX demo/certs
+      - name: E2E testleri
+        env:
+          SAHANET_E2E: "1"
+        run: dotnet test tests/SahaNet.E2E.Tests --nologo
+      - name: Hata durumunda konteyner gunlukleri
+        if: failure()
+        run: docker compose logs --no-color --tail 300
+      - name: Laboratuvari kapat
+        if: always()
+        run: docker compose down -v

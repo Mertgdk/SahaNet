@@ -115,6 +115,8 @@ public sealed class SilenceMonitor(
                 // Başlık yalnız kötüleşince değişir ("erişilemiyor"); hat dönerken ajan verisi gelmeden önceki
                 // kısa "uç ayakta" anı açılıştaki teşhisi ezmesin, güncel uç durumu ayrıntıda görünür.
                 var keepTitle = title == TitleEdgeDown ? title : silent.Title;
+                if (edgeUp && keepTitle == TitleEdgeDown)
+                    detail = $"Sahanın dış ucu ({site.EdgeIp}) yeniden yanıt veriyor; hat dönüyor olabilir, ajandan veri bekleniyor.";
                 incidents.Update(silent, site.Name, silent.Severity, keepTitle, detail, []);
                 await incidents.CommitAsync(ct);
             }

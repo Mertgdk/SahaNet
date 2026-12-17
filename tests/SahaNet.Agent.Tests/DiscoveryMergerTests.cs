@@ -40,4 +40,13 @@ public class DiscoveryMergerTests
 
         Assert.Equal(["10.1.0.20", "10.1.0.50"], hosts.Select(h => h.Ip));
     }
+
+    [Fact]
+    public void Marks_extra_device_ips_and_own_ips_as_known()
+    {
+        List<DeviceOptions> devices = [new() { Id = "switch", Name = "S", Kind = DeviceKind.Switch, Ip = "10.1.0.2", ExtraIps = ["10.1.0.3"] }];
+        var hosts = DiscoveryMerger.Merge(Net, ["10.1.0.2", "10.1.0.3", "10.1.0.10"], [], [], devices, [], selfIps: ["10.1.0.10"]);
+
+        Assert.Equal(["switch", "switch", DiscoveryMerger.SelfId], hosts.Select(h => h.KnownDeviceId));
+    }
 }

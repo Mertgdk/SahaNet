@@ -8,13 +8,20 @@ namespace SahaNet.Agent.Discovery;
 
 public static class DiscoveryMerger
 {
+    public const string SelfId = "ajan";
+
     /// <summary>Kaynak önceliği: arp, snmp-arp, ping. Yoksayılan, çoklu/yayın ve MAC'siz-tamamlanmamış kayıtlar atılır.</summary>
     public static IReadOnlyList<DiscoveredHost> Merge(
         IReadOnlyList<Cidr> cidrs, IEnumerable<string> pingResponders, IEnumerable<ArpEntry> arp, IEnumerable<ArpEntry> snmpArp,
-        IReadOnlyList<DeviceOptions> devices, IEnumerable<string> ignoreIps)
+        IReadOnlyList<DeviceOptions> devices, IEnumerable<string> ignoreIps, IEnumerable<string>? selfIps = null)
     {
         var ignore = new HashSet<string>(ignoreIps, StringComparer.Ordinal);
-        var known = devices.GroupBy(d => d.Ip, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.Ordinal);
+        // Cihazın ana IP'si ve ek IP'leri (ör. L3 switch'in ikinci bacağı) tanımlı sayılır; ajanın kendi IP'leri "ajan" olarak işaretlenir.
+        var known = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var d in devices)
+            foreach (var ip in d.ExtraIps.Prepend(d.Ip))
+                known.TryAdd(ip, d.Id);
+        foreach (var ip in selfIps ?? []) known.TryAdd(ip, SelfId);
         var found = new Dictionary<string, (string? Mac, string Source)>(StringComparer.Ordinal);
 
         bool Accept(string ip) =>
@@ -81,7 +88,11 @@ public sealed class DiscoveryService(
             }
         }
 
-        var hosts = DiscoveryMerger.Merge(cidrs, responders, arp, snmpArp, devices, options.IgnoreIps);
+        var selfIps = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Where(a => a.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            .Select(a => a.Address.ToString());
+        var hosts = DiscoveryMerger.Merge(cidrs, responders, arp, snmpArp, devices, options.IgnoreIps, selfIps);
         return new DiscoveryResult(time.GetUtcNow(), hosts);
     }
 }

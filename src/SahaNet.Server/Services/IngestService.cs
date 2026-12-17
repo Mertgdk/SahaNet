@@ -60,8 +60,11 @@ public sealed class IngestService(
             if (!known.Add((s.BootId, s.Seq))) { duplicates++; continue; }
             var diagnosis = SiteDiagnoser.Diagnose(s, ThresholdsFor(certSiteId, s.LinkType));
             var age = now - s.MeasuredAt.UtcDateTime;
-            db.Snapshots.Add(ToEntity(s, diagnosis, now, isLate: age > TimeSpan.FromSeconds(2.0 * s.IntervalSeconds)));
-            items.Add(new Item(s, diagnosis, Fresh: age <= TimeSpan.FromSeconds(opts.Incidents.FreshnessSeconds)));
+            var isLate = age > TimeSpan.FromSeconds(2.0 * s.IntervalSeconds);
+            db.Snapshots.Add(ToEntity(s, diagnosis, now, isLate));
+            // Tampondan gecikmeli gelen ölçüm geçmişi anlatır: saklanır ve kesinti doğrulamasında kullanılır,
+            // ama canlı olay motoruna girmez (yoksa kesinti bittikten sonra "WAN kopuk" alarmı açılıp kapanırdı).
+            items.Add(new Item(s, diagnosis, Fresh: !isLate && age <= TimeSpan.FromSeconds(opts.Incidents.FreshnessSeconds)));
         }
 
         UpdateSite(site, batch, items, remoteIp, now);

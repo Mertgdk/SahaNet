@@ -112,7 +112,10 @@ public sealed class SilenceMonitor(
             }
             else
             {
-                incidents.Update(silent, site.Name, silent.Severity, title, detail, []);
+                // Başlık yalnız kötüleşince değişir ("erişilemiyor"); hat dönerken ajan verisi gelmeden önceki
+                // kısa "uç ayakta" anı açılıştaki teşhisi ezmesin, güncel uç durumu ayrıntıda görünür.
+                var keepTitle = title == TitleEdgeDown ? title : silent.Title;
+                incidents.Update(silent, site.Name, silent.Severity, keepTitle, detail, []);
                 await incidents.CommitAsync(ct);
             }
         }

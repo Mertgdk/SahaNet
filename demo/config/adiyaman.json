@@ -18,7 +18,7 @@
     "DnsNames": ["merkez.sahanet.lab"],
     "Devices": [
       { "Id": "router", "Name": "Saha Router", "Kind": "Router", "Ip": "10.2.0.1", "SnmpCommunity": "sahanet-ro" },
-      { "Id": "switch", "Name": "Ana Switch", "Kind": "Switch", "Ip": "10.2.0.2", "SnmpCommunity": "sahanet-ro" },
+      { "Id": "switch", "Name": "Ana Switch", "Kind": "Switch", "Ip": "10.2.0.2", "ExtraIps": ["10.2.1.1"], "SnmpCommunity": "sahanet-ro" },
       { "Id": "plc", "Name": "Üretim Hattı PLC", "Kind": "Plc", "Ip": "10.2.1.11", "Parent": "switch", "TcpPorts": [502], "SnmpCommunity": "sahanet-ro" },
       { "Id": "kamera", "Name": "Güvenlik Kamerası", "Kind": "Camera", "Ip": "10.2.1.12", "Parent": "switch", "TcpPorts": [554], "SnmpCommunity": "sahanet-ro" }
     ],

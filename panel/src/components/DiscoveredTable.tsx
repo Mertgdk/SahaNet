@@ -28,7 +28,7 @@ export function DiscoveredTable({ detail }: { detail: SiteDetail }) {
                 {h.knownDeviceId === null ? (
                   <span className="badge unknown-badge">TANIMSIZ</span>
                 ) : (
-                  (names.get(h.knownDeviceId) ?? h.knownDeviceId)
+                  (h.knownDeviceId === 'ajan' ? 'SahaNet ajanı' : names.get(h.knownDeviceId) ?? h.knownDeviceId)
                 )}
               </td>
               <td className="nowrap">{fmtDateTime(h.firstSeen)}</td>

@@ -46,6 +46,8 @@ public sealed class DeviceOptions
     public string Name { get; set; } = "";
     public DeviceKind Kind { get; set; } = DeviceKind.Other;
     public string Ip { get; set; } = "";
+    /// <summary>Cihazın diğer IP adresleri (keşifte tanımsız sayılmaması için).</summary>
+    public List<string> ExtraIps { get; set; } = [];
     public string? Parent { get; set; }
     public List<int> TcpPorts { get; set; } = [];
     public string SnmpCommunity { get; set; } = "";

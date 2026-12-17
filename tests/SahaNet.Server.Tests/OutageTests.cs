@@ -61,7 +61,7 @@ public class SilenceMonitorTests
 
         var updated = Assert.Single(await h.IncidentsAsync());
         Assert.Equal(opened.Id, updated.Id);
-        Assert.Equal(SilenceMonitor.TitleEdgeUp, updated.Title);
+        Assert.Equal(SilenceMonitor.TitleEdgeDown, updated.Title); // başlık açılıştaki teşhisi korur
         Assert.Contains("ajandan veri gelmiyor", updated.Detail);
         Assert.Empty(h.DrainAlerts());
         Assert.Equal(2, h.Prober.Probed.Count);

@@ -241,7 +241,7 @@ Girdi: boşluk başlangıcı (sessizlikten önceki son ölçüm zamanı), boşlu
 
 ## 9. API ve SignalR
 
-Ajan portu (:8443, mTLS zorunlu): yalnız `POST /api/agent/v1/snapshots`. Panel uçları bu porttan erişilemez (`RequireHost`).
+Ajan portu (:8443, mTLS zorunlu): yalnız `POST /api/agent/v1/snapshots`. Panel uçları bu porttan, ajan ucu panel portundan erişilemez. Ayrım `Host` başlığına göre değil bağlantının yerel portuna (`Connection.LocalPort`) göre yapılır; Docker port eşlemesinde (8088 → 8080) `Host` başlığı dış portu taşıdığı için `RequireHost` yanlış sonuç verir.
 
 Panel portu (:8080, HTTP; üretimde ters vekil + TLS + kimlik doğrulama arkasında çalışır):
 
